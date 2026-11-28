@@ -9,7 +9,7 @@ from typing import Any, Optional
 from homeassistant.components.light import (
     LightEntity,
     ATTR_BRIGHTNESS,
-    ATTR_COLOR_TEMP,
+    ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ATTR_RGBW_COLOR,
 )
@@ -74,7 +74,7 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         return self._distribution
 
     @property
-    def min_mireds(self) -> int:
+    def min_color_temp_kelvin(self) -> int:
         """
         Return the coldest color_temp that this light supports.
 
@@ -83,10 +83,10 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         25000 K, has a mired value of M = 40 mireds
         1000000 / 25000 = 40
         """
-        return self.unit.get_min_mired()
+        return int(round(1000000 / self.unit.get_max_mired()))
 
     @property
-    def max_mireds(self) -> int:
+    def max_color_temp_kelvin(self) -> int:
         """
         Return the warmest color_temp that this light supports.
 
@@ -109,14 +109,15 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
                 }
         }
         """
-        return self.unit.get_max_mired()
+        return int(round(1000000 / self.unit.get_min_mired()))
 
     @property
-    def color_temp(self) -> int:
+    def color_temp_kelvin(self) -> int:
         """
         Return the CT color value in mireds.
         """
-        return self.unit.get_color_temp()
+        mired = self.unit.get_color_temp()
+        return int(round(1000000 / mired)) if mired else None
 
     @property
     def rgb_color(self):
@@ -155,9 +156,6 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         """
         supports = []
 
-        if self.unit.supports_brightness():
-            supports.append(ColorMode.BRIGHTNESS)
-
         if self.unit.supports_color_temperature():
             supports.append(ColorMode.COLOR_TEMP)
 
@@ -165,6 +163,9 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
             supports.append(ColorMode.RGBW)
         elif self.unit.supports_rgb():
             supports.append(ColorMode.RGB)
+
+        if not supports and self.unit.supports_brightness():
+            supports.append(ColorMode.BRIGHTNESS)
 
         return supports
 
@@ -229,18 +230,22 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         brightness = 255
         distribution = 255
 
-        if ATTR_COLOR_TEMP in kwargs:
-            dbg_msg = "async_turn_on: ATTR_COLOR_TEMP:"
-            dbg_msg += f" {kwargs[ATTR_COLOR_TEMP]}"
+        if ATTR_COLOR_TEMP_KELVIN in kwargs:
+            dbg_msg = "async_turn_on: ATTR_COLOR_TEMP_KELVIN:"
+            dbg_msg += f" {kwargs[ATTR_COLOR_TEMP_KELVIN]}"
             _LOGGER.debug(dbg_msg)
 
-            color_temp = kwargs[ATTR_COLOR_TEMP]
+            color_temp = int(round(1000000 / kwargs[ATTR_COLOR_TEMP_KELVIN]))
 
             dbg_msg = "async_turn_on:"
             dbg_msg += f"setting unit color name={self.name}"
             dbg_msg += f" color_temp={color_temp}"
             _LOGGER.debug(dbg_msg)
 
+            if ATTR_BRIGHTNESS in kwargs:
+                await self.unit.set_unit_value(value=round(kwargs[ATTR_BRIGHTNESS] / 255.0, 2))
+            elif not self._state:
+                await self.unit.turn_unit_on()
             await self.unit.set_unit_color_temperature(value=color_temp, source="mired")
 
             return

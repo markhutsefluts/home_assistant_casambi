@@ -1,20 +1,46 @@
-# Home assistant Casambi Lights support
+# Casambi Cloud for Home Assistant (maintained fork)
 
-![GitHub release (latest by date)](https://img.shields.io/github/v/release/hellqvio86/home_assistant_casambi)
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
-![GitHub issues](https://img.shields.io/github/issues-raw/hellqvio86/home_assistant_casambi)
-![GitHub last commit](https://img.shields.io/github/last-commit/hellqvio86/aiocasambi)
-![GitHub](https://img.shields.io/github/license/hellqvio86/home_assistant_casambi)
+![GitHub release (latest by date)](https://img.shields.io/github/v/release/markhutsefluts/home_assistant_casambi)
+![GitHub](https://img.shields.io/github/license/markhutsefluts/home_assistant_casambi)
 
-## Deprecation
+This is a maintained fork of [hellqvio86/home_assistant_casambi](https://github.com/hellqvio86/home_assistant_casambi),
+which was archived in November 2026. The original stopped loading on Home Assistant 2026.3 and later
+(`cannot import name 'ATTR_COLOR_TEMP' from 'homeassistant.components.light'`). This fork fixes that and
+keeps the same domain (`casambi`), so existing installations keep their entities and automations.
 
-> [!WARNING]
-> Casambi has stopped handing out API keys to end users, its highly encouraged to consider the bluetooth custom component for Casambi [casambi-bt-hass](https://github.com/lkempf/casambi-bt-hass) if not on legacy firmware.
+## What changed compared to the original
 
-This is project is a custom component for supporting Casambi Lights in [Home Assistant](https://www.home-assistant.io/). The component integrates with casambi through its [Cloud API](https://developer.casambi.com/). All lights will be automatically discovered. The light state is sent to Home Assistant mainly by websocket, but this integration also polls Casambis REST API periodically. Home Assistant can be integrated with [Google Home](https://www.home-assistant.io/integrations/google_assistant/), [Amazon Alexa](https://www.home-assistant.io/integrations/alexa/) and much more.
+- **Home Assistant 2026.3+**: colour temperature uses kelvin (`ATTR_COLOR_TEMP_KELVIN`, `min/max_color_temp_kelvin`) instead of the removed mired attributes.
+- **Startup fix**: the coordinator is created in the event loop instead of an executor job (it is async).
+- **Colour modes**: `BRIGHTNESS` is no longer reported next to `COLOR_TEMP`/`RGB`/`RGBW`, which Home Assistant no longer allows.
+- **Colour temperature from off**: a light that is off is switched on (or set to the requested brightness) before the colour temperature is sent, so scenes with a colour temperature work.
 
-It uses a separate library (also written by me), link to library project:
-https://github.com/olofhellqvist/aiocasambi
+See [CHANGELOG.md](CHANGELOG.md).
+
+## Your own Casambi API key is required
+
+This integration talks to the official [Casambi Cloud API](https://developer.casambi.com/). **Every user needs their own API key.**
+No key, e-mail address or password is included in this repository; you enter them yourself in the setup flow
+(Settings → Devices & services → Add integration → Casambi):
+
+1. your Casambi Cloud **API key**,
+2. the **e-mail address** of your Casambi site account,
+3. the **site (user) password** and the **network password**.
+
+They are stored only in your own Home Assistant (config entry). Casambi currently hands out API keys only in limited numbers;
+request one from Casambi support (support@casambi.com). If you cannot get a key, use the Bluetooth integration
+[lkempf/casambi-bt-hass](https://github.com/lkempf/casambi-bt-hass) instead.
+
+## Known limitation
+
+The Casambi gateway can drop commands when many lights are switched at exactly the same time (for example a scene
+with ten or more lights). If that happens, switch the lights one after another with a short delay (2–3 s) in a script.
+
+## Switching from the original
+
+1. HACS (Marketplace) → remove *Casambi* (hellqvio86), keep the integration entry.
+2. HACS → custom repositories → add `https://github.com/markhutsefluts/home_assistant_casambi` (type: Integration) → download.
+3. Restart Home Assistant. Your existing configuration and entities are reused.
 
 ## Not supported devices
 
@@ -56,7 +82,7 @@ Distribution/Vertical is supported by using **casambi.light_turn_on** service, s
 #### Installation via HACS (recommended)
 
 1. Setup HACS https://hacs.xyz/
-2. HACS -> Integrations -> `+` -> Casambi -> Download
+2. HACS -> custom repositories -> add `https://github.com/markhutsefluts/home_assistant_casambi` (Integration) -> Casambi Cloud -> Download
 3. Restart home assistant (you have installed a custom plugin).
 4. Go to Settings -> "Devices & Services" -> Add integration -> Casambi
 5. Follow the setup flow.
@@ -89,11 +115,12 @@ logger:
 
 ## Authors
 
--   **Olof Hellqvist** - _Initial work_
+-   **Olof Hellqvist** - _Initial work_ (original project)
+-   **Mark Vermeulen** - _Maintained fork, Home Assistant 2026 fixes_
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE.md](LICENSE.md) file for details
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
 
 ## Disclaimer
 
