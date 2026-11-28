@@ -4,33 +4,28 @@ Utils for Casambi
 
 import logging
 import ssl
-import asyncio
-
 from datetime import timedelta
 
 import aiocasambi
-
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from homeassistant.helpers import aiohttp_client
-
 from homeassistant.const import (
-    CONF_EMAIL,
     CONF_API_KEY,
+    CONF_EMAIL,
     CONF_SCAN_INTERVAL,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import aiohttp_client
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .casambi.CasambiController import CasambiController
-from .errors import ConfigurationError
-
 from .const import (
-    CONF_USER_PASSWORD,
     CONF_NETWORK_PASSWORD,
     CONF_NETWORK_TIMEOUT,
+    CONF_USER_PASSWORD,
     DEFAULT_NETWORK_TIMEOUT,
     DEFAULT_POLLING_TIME,
 )
+from .errors import ConfigurationError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,7 +92,7 @@ async def async_create_controller(
         _LOGGER.error("Connected to casambi but couldn't log in")
         return None
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
         err_msg = "Error connecting to the Casambi, "
         err_msg += "caught asyncio.TimeoutError"
         _LOGGER.error(err_msg)

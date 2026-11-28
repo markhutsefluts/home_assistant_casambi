@@ -1,7 +1,7 @@
 import logging
 
-from homeassistant.core import HomeAssistant
 from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.core import HomeAssistant
 
 from .CasambiEntity import CasambiEntity
 

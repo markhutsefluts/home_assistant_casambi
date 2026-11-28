@@ -1,3 +1,4 @@
 .DS_Store
 __pycache__
 .dccache
+.ruff_cache

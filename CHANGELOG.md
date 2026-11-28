@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.130.2 (2026-11-28)
+
+- Fix: setup-flow help links moved to description placeholders (required by current hassfest).
+- Fix: `CONFIG_SCHEMA` declared (config entry only).
+- Fix: controllers no longer share one mutable default entity list.
+- Maintenance: code cleaned up with ruff; GitHub workflows updated (current action versions, CodeQL v3).
+
 ## 0.130.1 (2026-11-28)
 
 - Fix: periodic polling of the network state never ran (the coroutine was handed to an executor job and never awaited), so light states could go stale when a websocket update was missed.

@@ -3,17 +3,17 @@
 import asyncio
 import logging
 
+import async_timeout
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.issue_registry import async_create_issue, IssueSeverity
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue
 
-import async_timeout
-
+from .const import CONF_CONTROLLER, CONF_COORDINATOR, DOMAIN, MAX_START_UP_TIME
 from .utils import async_create_controller, async_create_coordinator
 
-from .const import DOMAIN, CONF_CONTROLLER, CONF_COORDINATOR, MAX_START_UP_TIME
-
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _LOGGER = logging.getLogger(__name__)
 _PLATFORM_LIGHT: list[Platform] = [Platform.LIGHT]
 _PLATFORM_BINARY_SENSOR: list[Platform] = [Platform.BINARY_SENSOR]
@@ -56,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
                 await async_create_controller(hass, config)
             )
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
         err_msg = "Error connecting to the Casambi, "
         err_msg += "caught asyncio.TimeoutError"
         _LOGGER.error(err_msg)

@@ -9,8 +9,8 @@ from homeassistant.core import HomeAssistant
 
 from .casambi.CasambiStatusBinarySensorEntity import CasambiStatusBinarySensorEntity
 from .const import (
-    DOMAIN,
     CONF_CONTROLLER,
+    DOMAIN,
 )
 
 _LOGGER = logging.getLogger(__name__)

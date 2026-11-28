@@ -3,17 +3,16 @@ Support for Casambi lights.
 """
 
 import logging
-
-from typing import Any, Optional
+from typing import Any
 
 from homeassistant.components.light import (
-    LightEntity,
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
     ATTR_RGBW_COLOR,
+    ColorMode,
+    LightEntity,
 )
-from homeassistant.components.light import ColorMode
 
 try:
     from homeassistant.components.light import ATTR_DISTRIBUTION
@@ -23,7 +22,6 @@ except ImportError:
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from ..const import ATTR_SERV_BRIGHTNESS, ATTR_SERV_DISTRIBUTION
-
 from .CasambiEntity import CasambiEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,10 +36,10 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         CoordinatorEntity.__init__(self, coordinator)
 
         self.idx = self.unique_id
-        self._brightness: Optional[int] = None
-        self._distribution: Optional[int] = None
-        self._state: Optional[bool] = None
-        self._temperature: Optional[int] = None
+        self._brightness: int | None = None
+        self._distribution: int | None = None
+        self._state: bool | None = None
+        self._temperature: int | None = None
 
     @property
     def entity_registry_enabled_default(self) -> bool:
@@ -60,14 +58,14 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         return _available
 
     @property
-    def brightness(self) -> Optional[int]:
+    def brightness(self) -> int | None:
         """
         Return the brightness of this light between 1..255.
         """
         return self._brightness
 
     @property
-    def distribution(self) -> Optional[int]:
+    def distribution(self) -> int | None:
         """
         Return the distribution of this light between 1..255.
         """

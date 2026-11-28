@@ -1,9 +1,8 @@
 """Constants for the casambi integration."""
 
-import voluptuous as vol
 import homeassistant.helpers.config_validation as cv
-
-from homeassistant.const import CONF_EMAIL, CONF_API_KEY, CONF_SCAN_INTERVAL
+import voluptuous as vol
+from homeassistant.const import CONF_API_KEY, CONF_EMAIL, CONF_SCAN_INTERVAL
 
 DOMAIN = "casambi"
 

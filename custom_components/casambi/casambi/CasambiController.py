@@ -5,14 +5,13 @@ Support for Casambi lights.
 import logging
 
 import aiocasambi
-
 from aiocasambi.consts import (
-    SIGNAL_DATA,
-    STATE_RUNNING,
     SIGNAL_CONNECTION_STATE,
-    STATE_DISCONNECTED,
-    STATE_STOPPED,
+    SIGNAL_DATA,
     SIGNAL_UNIT_PULL_UPDATE,
+    STATE_DISCONNECTED,
+    STATE_RUNNING,
+    STATE_STOPPED,
 )
 
 from .CasambiLightEntity import CasambiLightEntity
@@ -23,12 +22,12 @@ _LOGGER = logging.getLogger(__name__)
 class CasambiController:
     """Manages a single Casambi Controller."""
 
-    def __init__(self, hass, network_retry_timer=30, entities=[]):
+    def __init__(self, hass, network_retry_timer=30, entities=None):
         """Initialize the system."""
         self._hass = hass
         self._aiocasambi_controller = None
         self._network_retry_timer = network_retry_timer
-        self.entities = entities
+        self.entities = entities if entities is not None else []
 
     @property
     def aiocasambi_controller(self):
