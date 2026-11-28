@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.130.1 (2026-11-28)
+
+- Fix: periodic polling of the network state never ran (the coroutine was handed to an executor job and never awaited), so light states could go stale when a websocket update was missed.
+- Fix: removed the `via_device` reference to a network device that is never created; Home Assistant warns about it and will stop accepting it in 2027.8.
+
 ## 0.130.0 (2026-11-27)
 
 First release of the maintained fork (based on hellqvio86/home_assistant_casambi 0.129).
