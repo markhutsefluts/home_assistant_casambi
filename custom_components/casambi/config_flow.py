@@ -23,6 +23,7 @@ from .const import (
     DOMAIN,
 )
 
+API_KEY_HELP_URL = "https://developer.casambi.com/#documentation"
 SITE_HELP_URL = (
     "https://support.casambi.com/support/solutions/articles/"
     "12000041325-how-to-create-a-site"
@@ -106,6 +107,7 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
+            description_placeholders={"api_key_url": API_KEY_HELP_URL},
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_API_KEY): cv.string,

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Casambi",
-        "description": "[Request an API key](https://developer.casambi.com/#documentation) from Casambi.",
+        "description": "[Request an API key]({api_key_url}) from Casambi.",
         "data": {
           "api_key": "API key"
         }
