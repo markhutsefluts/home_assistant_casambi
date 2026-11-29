@@ -1,6 +1,9 @@
 {
   "domain": "casambi",
   "name": "Casambi Cloud",
+  "categories": [
+    "lighting.lighting_systems"
+  ],
   "codeowners": [
     "@markhutsefluts"
   ],
@@ -14,6 +17,6 @@
     "aiocasambi==0.285"
   ],
   "ssdp": [],
-  "version": "0.130.3",
+  "version": "0.130.4",
   "zeroconf": []
 }

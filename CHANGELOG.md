@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.130.4 (2026-11-29)
+
+- Manifest: category `lighting.lighting_systems` added, so Home Assistant files the integration under Lighting.
+
 ## 0.130.3 (2026-11-29)
 
 - HACS: validation workflow added; brand assets (icon and logo) included in the integration, so Home Assistant and HACS show the Casambi logo.
