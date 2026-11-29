@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.130.3 (2026-11-29)
+
+- HACS: validation workflow added; brand assets (icon and logo) included in the integration, so Home Assistant and HACS show the Casambi logo.
+- Repository description and topics set for inclusion in the HACS default list.
+
 ## 0.130.2 (2026-11-28)
 
 - Fix: setup-flow help links moved to description placeholders (required by current hassfest).
