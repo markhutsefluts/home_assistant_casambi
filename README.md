@@ -106,6 +106,8 @@ logger:
     aiocasambi: debug
 ```
 
+Since 0.130.5 the API key, e-mail address, passwords and session ids are replaced by `**REDACTED**` in these log lines. Still read a log before you post it: names of your networks and lights are in it. A debug log made with an older version contains your credentials, so don't share one, and change your passwords and API key if you did.
+
 ## Other Casambi projects
 
 -   https://github.com/hellqvio86/aiocasambi - The Asynchronous I/O Casambi library that this project uses

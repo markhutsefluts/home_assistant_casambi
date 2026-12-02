@@ -1,0 +1,2 @@
+aiocasambi==0.285
+pytest-homeassistant-custom-component
