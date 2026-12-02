@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.130.5 (unreleased)
+
+- Security: the API key, e-mail address, passwords and session ids are no longer written to the debug log. The integration logged the setup form and the whole YAML configuration of Home Assistant, and aiocasambi logs its request headers and login data. A log filter now replaces them with `**REDACTED**`, in the integration's own log lines and in those of aiocasambi. If you have posted a debug log before, change your Casambi passwords and API key.
+- Fix: after a failed reconnect no new attempt was made (the retry was scheduled as a coroutine that never ran, and an error left aiocasambi's reconnect switched off).
+- Fix: a unit that can only be switched on and off no longer makes Home Assistant reject the light (colour mode `ONOFF`).
+- Fix: when Casambi does not answer during start-up, Home Assistant now tries again by itself instead of asking for a restart.
+- Fix: each setup flow keeps its own data.
+
 ## 0.130.4 (2026-11-29)
 
 - Manifest: category `lighting.lighting_systems` added, so Home Assistant files the integration under Lighting.

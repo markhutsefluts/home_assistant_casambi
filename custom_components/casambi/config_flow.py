@@ -93,13 +93,14 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     Github Custom config flow.
     """
 
-    data: dict[str, Any] | None = {}
+    def __init__(self) -> None:
+        # Per flow: a class attribute would be shared by every flow
+        self.data: dict[str, Any] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         """Invoked when a user initiates a flow via the user interface."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            _LOGGER.debug(f"async_step_user user_input: {user_input}")
             self.data[CONF_API_KEY] = user_input[CONF_API_KEY]
 
             # Return the form of the next step.
@@ -124,7 +125,6 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            _LOGGER.debug(f"async_step_site_user user_input: {user_input}")
             try:
                 await validate_user_password(
                     user_input[CONF_EMAIL],
@@ -161,7 +161,6 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            _LOGGER.debug(f"async_step_network user_input: {user_input}")
             try:
                 await validate_network_password(
                     self.data[CONF_EMAIL],

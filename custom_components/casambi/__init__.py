@@ -2,15 +2,25 @@
 
 import asyncio
 import logging
+import sys
 
-import async_timeout
+import aiocasambi
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import CONF_API_KEY, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue
 
-from .const import CONF_CONTROLLER, CONF_COORDINATOR, DOMAIN, MAX_START_UP_TIME
+from . import redact
+from .const import (
+    CONF_CONTROLLER,
+    CONF_COORDINATOR,
+    CONF_NETWORK_PASSWORD,
+    CONF_USER_PASSWORD,
+    DOMAIN,
+    MAX_START_UP_TIME,
+)
 from .utils import async_create_controller, async_create_coordinator
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -18,15 +28,22 @@ _LOGGER = logging.getLogger(__name__)
 _PLATFORM_LIGHT: list[Platform] = [Platform.LIGHT]
 _PLATFORM_BINARY_SENSOR: list[Platform] = [Platform.BINARY_SENSOR]
 
+redact.install(aiocasambi, sys.modules[__name__])
+
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up platform from a ConfigEntry."""
     hass.data.setdefault(DOMAIN, {})
     config = hass.data[DOMAIN][config_entry.entry_id] = dict(config_entry.data)
-    # Registers update listener to update config entry when options are updated.
-    # Store a reference to the unsubscribe function to cleanup if an entry is unloaded.
-    config["remove_update_listener"] = config_entry.add_update_listener(
-        options_update_listener
+    redact.REDACT_FILTER.add_secrets(
+        config.get(CONF_API_KEY),
+        config.get(CONF_USER_PASSWORD),
+        config.get(CONF_NETWORK_PASSWORD),
+    )
+    # Reload the entry when its options change. Home Assistant removes the
+    # listener when the entry is unloaded or its setup fails.
+    config_entry.async_on_unload(
+        config_entry.add_update_listener(options_update_listener)
     )
 
     if CONF_CONTROLLER in hass.data[DOMAIN]:
@@ -51,18 +68,18 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     #    async_create_controller, hass, config
     # )
     try:
-        with async_timeout.timeout(MAX_START_UP_TIME):
+        async with asyncio.timeout(MAX_START_UP_TIME):
             controller = hass.data[DOMAIN][CONF_CONTROLLER] = (
                 await async_create_controller(hass, config)
             )
 
-    except TimeoutError:
-        err_msg = "Error connecting to the Casambi, "
-        err_msg += "caught asyncio.TimeoutError"
-        _LOGGER.error(err_msg)
-        return None
+    except TimeoutError as err:
+        # Without this a later attempt would find the key and ask for a restart
+        hass.data[DOMAIN].pop(CONF_CONTROLLER, None)
+        raise ConfigEntryNotReady("Timed out connecting to Casambi") from err
 
     if not controller:
+        hass.data[DOMAIN].pop(CONF_CONTROLLER, None)
         return False
 
     hass.data[DOMAIN][CONF_COORDINATOR] = await async_create_coordinator(
@@ -112,9 +129,6 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
             ]
         )
     )
-    # Remove options_update_listener.
-    hass.data[DOMAIN][config_entry.entry_id]["remove_update_listener"]()
-
     # Remove config entry from domain.
     if unload_ok:
         hass.data[DOMAIN].pop(config_entry.entry_id)
@@ -124,8 +138,6 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
 
 async def async_setup(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up the GitHub Custom component from yaml configuration."""
-
-    _LOGGER.debug(f"async_setup config_entry: {config_entry}")
 
     hass.data.setdefault(DOMAIN, {})
 

@@ -65,7 +65,15 @@ class CasambiController:
         Reconnect to the Internet API
         """
         _LOGGER.debug("async_reconnect: trying to connect to casambi")
-        await self._aiocasambi_controller.reconnect()
+        try:
+            await self._aiocasambi_controller.reconnect()
+        except (aiocasambi.AiocasambiException, TimeoutError) as err:
+            _LOGGER.warning(f"Could not reconnect to Casambi: {err!r}")
+            # aiocasambi leaves this set when reconnect() fails, and then
+            # every later reconnect() returns at once
+            self._aiocasambi_controller._reconnecting = False
+            self._schedule_reconnect()
+            return
 
         all_running = True
         states = self._aiocasambi_controller.get_websockets_states()
@@ -79,8 +87,14 @@ class CasambiController:
             msg += f" websockets: {self._aiocasambi_controller.get_websockets()}"
             _LOGGER.debug(msg)
 
-            # Try again to reconnect
-            self._hass.loop.call_later(self._network_retry_timer, self.async_reconnect)
+            self._schedule_reconnect()
+
+    def _schedule_reconnect(self):
+        """Try again to reconnect after the retry time."""
+        self._hass.loop.call_later(
+            self._network_retry_timer,
+            lambda: self._hass.async_create_task(self.async_reconnect()),
+        )
 
     def update_light_state(self, unit_unique_id):
         """

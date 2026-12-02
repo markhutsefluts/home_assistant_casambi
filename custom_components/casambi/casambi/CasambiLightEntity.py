@@ -145,7 +145,7 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         if self.unit.supports_brightness():
             return ColorMode.BRIGHTNESS
 
-        return None
+        return ColorMode.ONOFF
 
     @property
     def supported_color_modes(self):
@@ -162,8 +162,13 @@ class CasambiLightEntity(CoordinatorEntity, LightEntity, CasambiEntity):
         elif self.unit.supports_rgb():
             supports.append(ColorMode.RGB)
 
-        if not supports and self.unit.supports_brightness():
-            supports.append(ColorMode.BRIGHTNESS)
+        if not supports:
+            # Home Assistant refuses a light without a colour mode
+            supports.append(
+                ColorMode.BRIGHTNESS
+                if self.unit.supports_brightness()
+                else ColorMode.ONOFF
+            )
 
         return supports
 
