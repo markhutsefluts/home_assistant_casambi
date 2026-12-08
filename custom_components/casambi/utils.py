@@ -89,19 +89,21 @@ async def async_create_controller(
         await aiocasambi_controller.initialize()
         await aiocasambi_controller.start_websockets()
 
-    except aiocasambi.Unauthorized as err:
-        # Home Assistant starts a reauthentication flow
+    except BaseException as err:
+        # Also when the start-up timeout cancels this: a websocket that was
+        # already started must not outlive the failed setup
         await controller.async_stop()
-        raise ConfigEntryAuthFailed("Casambi did not accept the credentials") from err
-
-    except TimeoutError as err:
-        # Home Assistant tries the setup again later
-        await controller.async_stop()
-        raise ConfigEntryNotReady("Timed out connecting to Casambi") from err
-
-    except aiocasambi.AiocasambiException as err:
-        await controller.async_stop()
-        raise ConfigEntryNotReady(f"Could not connect to Casambi: {err}") from err
+        if isinstance(err, aiocasambi.Unauthorized):
+            # Home Assistant starts a reauthentication flow
+            raise ConfigEntryAuthFailed(
+                "Casambi did not accept the credentials"
+            ) from err
+        if isinstance(err, TimeoutError):
+            # Home Assistant tries the setup again later
+            raise ConfigEntryNotReady("Timed out connecting to Casambi") from err
+        if isinstance(err, aiocasambi.AiocasambiException):
+            raise ConfigEntryNotReady(f"Could not connect to Casambi: {err}") from err
+        raise
 
     # Sleep so we get some websocket messages,
     # oem and other settings needs to be set

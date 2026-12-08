@@ -58,6 +58,7 @@ def aio_controller(units):
     controller.get_network_state = AsyncMock()
     controller.reconnect = AsyncMock()
     controller.stop_websockets = AsyncMock()
+    controller.websocket = {}
     controller.get_units.return_value = units
     controller.get_websockets_states.return_value = [STATE_RUNNING]
     with patch(

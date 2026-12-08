@@ -1,6 +1,7 @@
 """Credentials stay out of the log."""
 
 import logging
+import sys
 
 import aiocasambi
 import pytest
@@ -43,6 +44,36 @@ def test_record_with_arguments():
     record = logging.LogRecord("x", logging.DEBUG, "", 0, "got %s", ("s3cret",), None)
     assert filt.filter(record) is True
     assert record.getMessage() == f"got {redact.REDACTED}"
+
+
+def test_traceback_is_redacted():
+    """The exception text at the end of a traceback is redacted too."""
+    filt = redact.RedactFilter()
+    filt.add_secrets("s3cret")
+    try:
+        raise ValueError("refused: sessionId=abc123 key s3cret")
+    except ValueError:
+        exc_info = sys.exc_info()
+    record = logging.LogRecord("x", logging.ERROR, "", 0, "failed", None, exc_info)
+    filt.filter(record)
+
+    output = logging.Formatter().format(record)
+    assert "s3cret" not in output
+    assert "abc123" not in output
+    assert "ValueError" in output
+
+
+def test_traceback_without_credentials_is_kept():
+    """A traceback with nothing to hide stays as it is, for other handlers."""
+    filt = redact.RedactFilter()
+    try:
+        raise ValueError("nothing here")
+    except ValueError:
+        exc_info = sys.exc_info()
+    record = logging.LogRecord("x", logging.ERROR, "", 0, "failed", None, exc_info)
+    filt.filter(record)
+
+    assert record.exc_info is exc_info
 
 
 def test_every_module_logger_has_the_filter():

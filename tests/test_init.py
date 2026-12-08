@@ -3,14 +3,16 @@
 import asyncio
 import logging
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiocasambi
 from aiocasambi.consts import (
     SIGNAL_CONNECTION_STATE,
+    SIGNAL_DATA,
     STATE_DISCONNECTED,
     STATE_STOPPED,
 )
+from aiocasambi.websocket import WSClient
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -81,6 +83,8 @@ async def test_start_up_timeout_is_retried(hass, config_entry, aio_controller):
         await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    # The half-built controller is stopped, although the timeout cancelled it
+    aio_controller.stop_websockets.assert_awaited_once()
 
 
 async def test_communication_error_is_retried(hass, config_entry, aio_controller):
@@ -131,6 +135,66 @@ async def test_no_reconnect_after_unload(hass, config_entry, aio_controller):
 
     aio_controller.stop_websockets.assert_awaited_once()
     aio_controller.reconnect.assert_not_awaited()
+
+
+async def test_no_updates_after_unload(hass, config_entry, aio_controller):
+    """Data from a websocket that is still open doesn't reach removed entities."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    controller = config_entry.runtime_data.controller
+    entity = MagicMock()
+    controller.entities.append(entity)
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    controller.signalling_callback(SIGNAL_DATA, {"n1-1": {}})
+
+    entity.process_update.assert_not_called()
+
+
+async def test_unload_ends_the_websocket_task(hass, config_entry, aio_controller):
+    """Unloading ends aiocasambi's websocket task and closes its connection."""
+    waiting = asyncio.Event()
+
+    class OpenWebSocket:
+        """A connection on which no message arrives."""
+
+        closed = False
+        send_str = AsyncMock()
+        close = AsyncMock()
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            waiting.set()
+            await asyncio.sleep(3600)
+
+    web_sock = OpenWebSocket()
+    session = MagicMock()
+    session.ws_connect = AsyncMock(return_value=web_sock)
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    before = asyncio.all_tasks()
+    client = WSClient(
+        session=session,
+        ssl_context=None,
+        api_key="key",
+        network_id="n1",
+        session_id="s1",
+        callback=MagicMock(),
+        controller=aio_controller,
+    )
+    aio_controller.websocket = {"n1": client}
+    client.start()
+    await asyncio.wait_for(waiting.wait(), 1)
+    (task,) = asyncio.all_tasks() - before
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+    assert task.cancelled()
+    web_sock.close.assert_awaited_once()
 
 
 async def test_dropped_websocket_reconnects(hass, config_entry, aio_controller):

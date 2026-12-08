@@ -23,6 +23,9 @@ _KEY_VALUE = re.compile(
 )
 
 
+_FORMATTER = logging.Formatter()
+
+
 class RedactFilter(logging.Filter):
     """Replace credentials in log records."""
 
@@ -51,7 +54,24 @@ class RedactFilter(logging.Filter):
         if redacted != message:
             record.msg = redacted
             record.args = None
+        self._redact_traceback(record)
         return True
+
+    def _redact_traceback(self, record: logging.LogRecord) -> None:
+        """Replace credentials in the traceback, which a handler formats later.
+
+        The last line of a traceback repeats the text of the exception. When
+        that holds a credential, the record keeps the redacted text only.
+        """
+        text = record.exc_text
+        if not text and record.exc_info and record.exc_info[0] is not None:
+            text = _FORMATTER.formatException(record.exc_info)
+        if not text:
+            return
+        redacted = self.redact(text)
+        if redacted != text:
+            record.exc_text = redacted
+            record.exc_info = None
 
 
 REDACT_FILTER = RedactFilter()

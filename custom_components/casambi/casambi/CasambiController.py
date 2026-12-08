@@ -2,6 +2,7 @@
 Support for Casambi lights.
 """
 
+import asyncio
 import logging
 
 import aiocasambi
@@ -75,6 +76,39 @@ class CasambiController:
             self._cancel_retry = None
         if self._aiocasambi_controller:
             await self._aiocasambi_controller.stop_websockets()
+            await self._async_close_websockets()
+
+    async def _async_close_websockets(self):
+        """
+        End the websocket tasks and close their connections.
+
+        aiocasambi only marks a websocket as stopped: its task keeps the
+        connection open and connects again after the network timeout. It
+        doesn't keep the tasks either, so they are looked up here.
+        """
+        clients = getattr(self._aiocasambi_controller, "websocket", None)
+        if not isinstance(clients, dict):
+            return
+        clients = list(clients.values())
+
+        tasks = []
+        for task in asyncio.all_tasks():
+            coro = task.get_coro()
+            frame = getattr(coro, "cr_frame", None)
+            if (
+                frame is not None
+                and getattr(coro, "__qualname__", "") == "WSClient.running"
+                and any(frame.f_locals.get("self") is client for client in clients)
+            ):
+                task.cancel()
+                tasks.append(task)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+        for client in clients:
+            web_sock = getattr(client, "web_sock", None)
+            if web_sock is not None and not web_sock.closed:
+                await web_sock.close()
 
     def _start_reconnect(self):
         """Start a reconnect, unless the entry has been unloaded."""
@@ -167,12 +201,14 @@ class CasambiController:
 
         _LOGGER.debug(f"signalling_callback called signal: {signal} data: {data}")
 
+        if self._stopped:
+            # The entry is unloaded: its entities are gone, and no reconnect
+            _LOGGER.debug("signalling_callback: stopped, signal ignored")
+            return
+
         if signal == SIGNAL_DATA:
             for entity in self.entities:
                 entity.process_update(data)
-        elif signal == SIGNAL_CONNECTION_STATE and self._stopped:
-            # The websockets were stopped because the entry is unloaded
-            _LOGGER.debug("signalling_callback: stopped, not reconnecting")
         elif signal == SIGNAL_CONNECTION_STATE and (data == STATE_STOPPED):
             _LOGGER.debug("signalling_callback websocket STATE_STOPPED")
 

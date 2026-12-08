@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.130.6 (2026-12-08)
+
+- New: when Casambi refuses the login, Home Assistant asks for the passwords again (reauthentication) instead of leaving the integration broken.
+- Changed: only one Casambi entry can be set up. The integration never supported a second one; adding it is now refused.
+- Changed: the API key and both passwords are password fields in the setup form.
+- Fix: reloading and removing the integration work without a restart of Home Assistant. Each entry keeps its own connection and closes it when it is unloaded; the "restart required" repair is gone.
+- Fix: a failed setup is reported to Home Assistant, which tries again later when Casambi cannot be reached.
+- Fix: a dropped websocket starts a reconnect, and no reconnect is started after the integration is unloaded.
+- Fix: unloading closes the websocket connections. aiocasambi only marked them as stopped and connected again after the network timeout, so every reload left one more connection behind.
+- Fix: a websocket that was started before the start-up timeout expired is stopped.
+- Security: credentials are also replaced in tracebacks in the log, not only in the message line.
+
 ## 0.130.5 (2026-12-02)
 
 - Security: the API key, e-mail address, passwords and session ids are no longer written to the debug log. The integration logged the setup form and the whole YAML configuration of Home Assistant, and aiocasambi logs its request headers and login data. A log filter now replaces them with `**REDACTED**`, in the integration's own log lines and in those of aiocasambi. If you have posted a debug log before, change your Casambi passwords and API key.
