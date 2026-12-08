@@ -8,19 +8,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .casambi.CasambiStatusBinarySensorEntity import CasambiStatusBinarySensorEntity
-from .const import (
-    CONF_CONTROLLER,
-    DOMAIN,
-)
 
 _LOGGER = logging.getLogger(__name__)
-
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """
-    Support unloading of entry
-    """
-    return True
 
 
 async def async_setup_entry(
@@ -29,9 +18,9 @@ async def async_setup_entry(
     """
     Setting up binary sensor
     """
-    _LOGGER.debug(f"Setting up binary sensor entities. config_entry:{config_entry}")
+    _LOGGER.debug("Setting up binary sensor entities")
 
-    controller = hass.data[DOMAIN][CONF_CONTROLLER]
+    controller = config_entry.runtime_data.controller
 
     units = controller.aiocasambi_controller.get_units()
     binary_sensors = []

@@ -16,7 +16,8 @@
   "requirements": [
     "aiocasambi==0.285"
   ],
+  "single_config_entry": true,
   "ssdp": [],
-  "version": "0.130.5",
+  "version": "0.130.6",
   "zeroconf": []
 }

@@ -13,6 +13,8 @@ from aiocasambi.consts import (
     STATE_RUNNING,
     STATE_STOPPED,
 )
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_call_later
 
 from .CasambiLightEntity import CasambiLightEntity
 
@@ -28,6 +30,9 @@ class CasambiController:
         self._aiocasambi_controller = None
         self._network_retry_timer = network_retry_timer
         self.entities = entities if entities is not None else []
+        # Set once the config entry is unloaded: no reconnects after that
+        self._stopped = False
+        self._cancel_retry = None
 
     @property
     def aiocasambi_controller(self):
@@ -60,10 +65,28 @@ class CasambiController:
 
         self.update_all_lights()
 
+    async def async_stop(self):
+        """
+        Stop the websockets and any pending reconnect, when the entry is unloaded.
+        """
+        self._stopped = True
+        if self._cancel_retry:
+            self._cancel_retry()
+            self._cancel_retry = None
+        if self._aiocasambi_controller:
+            await self._aiocasambi_controller.stop_websockets()
+
+    def _start_reconnect(self):
+        """Start a reconnect, unless the entry has been unloaded."""
+        if not self._stopped:
+            self._hass.async_create_task(self.async_reconnect())
+
     async def async_reconnect(self):
         """
         Reconnect to the Internet API
         """
+        if self._stopped:
+            return
         _LOGGER.debug("async_reconnect: trying to connect to casambi")
         try:
             await self._aiocasambi_controller.reconnect()
@@ -91,9 +114,18 @@ class CasambiController:
 
     def _schedule_reconnect(self):
         """Try again to reconnect after the retry time."""
-        self._hass.loop.call_later(
-            self._network_retry_timer,
-            lambda: self._hass.async_create_task(self.async_reconnect()),
+        if self._stopped:
+            return
+
+        @callback
+        def _retry(_now):
+            self._cancel_retry = None
+            self._start_reconnect()
+
+        if self._cancel_retry:
+            self._cancel_retry()
+        self._cancel_retry = async_call_later(
+            self._hass, self._network_retry_timer, _retry
         )
 
     def update_light_state(self, unit_unique_id):
@@ -138,6 +170,9 @@ class CasambiController:
         if signal == SIGNAL_DATA:
             for entity in self.entities:
                 entity.process_update(data)
+        elif signal == SIGNAL_CONNECTION_STATE and self._stopped:
+            # The websockets were stopped because the entry is unloaded
+            _LOGGER.debug("signalling_callback: stopped, not reconnecting")
         elif signal == SIGNAL_CONNECTION_STATE and (data == STATE_STOPPED):
             _LOGGER.debug("signalling_callback websocket STATE_STOPPED")
 
@@ -145,7 +180,7 @@ class CasambiController:
             self.set_all_lights_offline()
 
             _LOGGER.debug("signalling_callback: creating reconnection")
-            self._hass.loop.async_create_task(self.async_reconnect())
+            self._start_reconnect()
         elif signal == SIGNAL_CONNECTION_STATE and (data == STATE_DISCONNECTED):
             _LOGGER.debug("signalling_callback websocket STATE_DISCONNECTED")
 
@@ -153,7 +188,7 @@ class CasambiController:
             self.set_all_lights_offline()
 
             _LOGGER.debug("signalling_callback: creating reconnection")
-            self._hass.loop.async_create_task(self.async_reconnect())
+            self._start_reconnect()
         elif signal == SIGNAL_UNIT_PULL_UPDATE:
             # Update units that is specified
             for unit in data:

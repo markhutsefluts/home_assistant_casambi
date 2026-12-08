@@ -4,9 +4,9 @@
     "step": {
       "user": {
         "title": "Casambi",
-        "description": "[Beantrage einen API Schl\u00fcssel]({api_key_url}) bei Casambi.",
+        "description": "[Beantrage einen API Schlüssel]({api_key_url}) bei Casambi.",
         "data": {
-          "api_key": "API-Schl\u00fcssel"
+          "api_key": "API-Schlüssel"
         }
       },
       "site_user": {
@@ -23,24 +23,23 @@
         "data": {
           "network_password": "Netzwerk Passwort"
         }
+      },
+      "reauth_confirm": {
+        "title": "Casambi",
+        "description": "Casambi akzeptiert die gespeicherten Zugangsdaten für {email} nicht mehr. Gib das Benutzer Passwort und das Netzwerk Passwort erneut ein.",
+        "data": {
+          "user_password": "Benutzer Passwort",
+          "network_password": "Netzwerk Passwort"
+        }
       }
     },
     "error": {
-      "auth_user_password":"Ung\u00fcltiges Benutzer Passwort",
-      "auth_network_password":"Ung\u00fcltiges Netzwerk Passwort"
-    }
-  },
-  "issues": {
-    "restart_required": {
-      "title": "Neustart notwendig",
-      "fix_flow": {
-        "step": {
-          "confirm_restart": {
-            "title": "Neustart notwendig",
-            "description": "Home Assistant muss neugestartet werden um deine Lampen zu erkennen, klicke auf absenden um jetzt neuzustarten."
-          }
-        }
-      }
+      "auth_user_password": "Ungültiges Benutzer Passwort",
+      "auth_network_password": "Ungültiges Netzwerk Passwort"
+    },
+    "abort": {
+      "reauth_successful": "Die Zugangsdaten wurden aktualisiert.",
+      "single_instance_allowed": "Casambi ist bereits eingerichtet; es wird nur ein Eintrag unterstützt."
     }
   }
 }

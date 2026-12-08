@@ -14,6 +14,7 @@ from homeassistant.const import (
     CONF_SCAN_INTERVAL,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
@@ -38,7 +39,7 @@ async def async_create_ssl_context(hass: HomeAssistant):
 
 
 async def async_create_controller(
-    hass: HomeAssistant, config: ConfigEntry
+    hass: HomeAssistant, config: dict
 ) -> CasambiController:
     """
     Creates a Controller for the Casambi API.
@@ -88,21 +89,19 @@ async def async_create_controller(
         await aiocasambi_controller.initialize()
         await aiocasambi_controller.start_websockets()
 
-    except aiocasambi.Unauthorized:
-        _LOGGER.error("Connected to casambi but couldn't log in")
-        return None
+    except aiocasambi.Unauthorized as err:
+        # Home Assistant starts a reauthentication flow
+        await controller.async_stop()
+        raise ConfigEntryAuthFailed("Casambi did not accept the credentials") from err
 
-    except TimeoutError:
-        err_msg = "Error connecting to the Casambi, "
-        err_msg += "caught asyncio.TimeoutError"
-        _LOGGER.error(err_msg)
-        return None
+    except TimeoutError as err:
+        # Home Assistant tries the setup again later
+        await controller.async_stop()
+        raise ConfigEntryNotReady("Timed out connecting to Casambi") from err
 
     except aiocasambi.AiocasambiException as err:
-        err_msg = "Unknown Casambi communication error occurred! "
-        err_msg += f"err: {err}"
-        _LOGGER.error(err_msg)
-        return None
+        await controller.async_stop()
+        raise ConfigEntryNotReady(f"Could not connect to Casambi: {err}") from err
 
     # Sleep so we get some websocket messages,
     # oem and other settings needs to be set
@@ -113,7 +112,8 @@ async def async_create_controller(
 
 async def async_create_coordinator(
     hass: HomeAssistant,
-    config: ConfigEntry,
+    config_entry: ConfigEntry,
+    config: dict,
     controller: CasambiController,
 ) -> DataUpdateCoordinator:
     """Creates an Update Coordinator."""
@@ -126,6 +126,7 @@ async def async_create_coordinator(
     coordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
+        config_entry=config_entry,
         # Name of the data. For logging purposes.
         name="light",
         update_method=controller.async_update_data,

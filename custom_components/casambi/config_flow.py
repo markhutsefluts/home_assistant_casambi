@@ -3,6 +3,7 @@ Config flow for Casambi integration
 """
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -16,6 +17,11 @@ from homeassistant.const import (
     CONF_NAME,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .const import (
     CONF_NETWORK_PASSWORD,
@@ -34,6 +40,9 @@ GATEWAY_HELP_URL = (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# Secrets are typed into a password field, so they are not shown on screen
+SECRET = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 AUTH_SCHEMA = vol.Schema(
     {
@@ -111,7 +120,7 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={"api_key_url": API_KEY_HELP_URL},
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_API_KEY): cv.string,
+                    vol.Required(CONF_API_KEY): SECRET,
                 }
             ),
             errors=errors,
@@ -147,7 +156,7 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_EMAIL): cv.string,
-                    vol.Required(CONF_USER_PASSWORD): cv.string,
+                    vol.Required(CONF_USER_PASSWORD): SECRET,
                 }
             ),
             errors=errors,
@@ -181,9 +190,61 @@ class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={"gateway_url": GATEWAY_HELP_URL},
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_NETWORK_PASSWORD): cv.string,
+                    vol.Required(CONF_NETWORK_PASSWORD): SECRET,
                 }
             ),
             errors=errors,
             last_step=True,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]):
+        """
+        Invoked when Casambi no longer accepts the stored credentials.
+        """
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None):
+        """
+        Ask for both passwords again and check them before storing them.
+        """
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+
+        if user_input is not None:
+            email = entry.data[CONF_EMAIL]
+            api_key = entry.data[CONF_API_KEY]
+            try:
+                await validate_user_password(
+                    email, api_key, user_input[CONF_USER_PASSWORD], self.hass
+                )
+            except ValueError:
+                errors["base"] = "auth_user_password"
+
+            if not errors:
+                try:
+                    await validate_network_password(
+                        email, api_key, user_input[CONF_NETWORK_PASSWORD], self.hass
+                    )
+                except ValueError:
+                    errors["base"] = "auth_network_password"
+
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_USER_PASSWORD: user_input[CONF_USER_PASSWORD],
+                        CONF_NETWORK_PASSWORD: user_input[CONF_NETWORK_PASSWORD],
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            description_placeholders={"email": entry.data[CONF_EMAIL]},
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_USER_PASSWORD): SECRET,
+                    vol.Required(CONF_NETWORK_PASSWORD): SECRET,
+                }
+            ),
+            errors=errors,
         )

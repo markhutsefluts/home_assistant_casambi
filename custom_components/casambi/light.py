@@ -19,12 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_platform
 
 from .casambi.CasambiLightEntity import CasambiLightEntity
-from .const import (
-    CONF_CONTROLLER,
-    CONF_COORDINATOR,
-    DOMAIN,
-    SERVICE_CASAMBI_LIGHT_TURN_ON,
-)
+from .const import SERVICE_CASAMBI_LIGHT_TURN_ON
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,8 +32,8 @@ async def async_setup_entry(
     """
     Setup sensors from a config entry created in the integrations UI.
     """
-    controller = hass.data[DOMAIN][CONF_CONTROLLER]
-    coordinator = hass.data[DOMAIN][CONF_COORDINATOR]
+    controller = config_entry.runtime_data.controller
+    coordinator = config_entry.runtime_data.coordinator
 
     units = controller.aiocasambi_controller.get_units()
     for unit in units:

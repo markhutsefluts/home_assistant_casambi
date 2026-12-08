@@ -95,3 +95,47 @@ async def test_flows_do_not_share_data(hass, enable_custom_integrations, helper)
     flows = hass.config_entries.flow._progress
     assert flows[first["flow_id"]].data == {CONF_API_KEY: API_KEY}
     assert flows[second["flow_id"]].data == {}
+
+
+async def test_only_one_entry(hass, config_entry, helper):
+    """A second flow is aborted: one entry is supported."""
+    result = await start_flow(hass)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "single_instance_allowed"
+
+
+async def test_reauth_updates_the_passwords(hass, config_entry, helper):
+    """Reauthentication checks the new passwords and stores them."""
+    result = await config_entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+
+    helper.test_network_password.side_effect = AiocasambiException("refused")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_USER_PASSWORD: "new-user", CONF_NETWORK_PASSWORD: "wrong"},
+    )
+    assert result["errors"] == {"base": "auth_network_password"}
+
+    helper.test_network_password.side_effect = None
+    with patch("custom_components.casambi.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USER_PASSWORD: "new-user", CONF_NETWORK_PASSWORD: "new-network"},
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert config_entry.data[CONF_USER_PASSWORD] == "new-user"
+    assert config_entry.data[CONF_NETWORK_PASSWORD] == "new-network"
+    assert config_entry.data[CONF_API_KEY] == API_KEY
+
+
+def test_secrets_are_password_fields():
+    """The API key and both passwords are typed into password fields."""
+    from homeassistant.helpers.selector import TextSelectorType
+
+    from custom_components.casambi.config_flow import SECRET
+
+    assert SECRET.config["type"] == TextSelectorType.PASSWORD

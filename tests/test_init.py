@@ -2,12 +2,20 @@
 
 import asyncio
 import logging
+from datetime import timedelta
 from unittest.mock import patch
 
 import aiocasambi
-from homeassistant.config_entries import ConfigEntryState
+from aiocasambi.consts import (
+    SIGNAL_CONNECTION_STATE,
+    STATE_DISCONNECTED,
+    STATE_STOPPED,
+)
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.casambi.const import CONF_CONTROLLER, DOMAIN
+from custom_components.casambi.const import DOMAIN
 
 from .conftest import SECRETS, make_unit
 
@@ -73,18 +81,68 @@ async def test_start_up_timeout_is_retried(hass, config_entry, aio_controller):
         await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
-    assert CONF_CONTROLLER not in hass.data[DOMAIN]
 
 
-async def test_wrong_credentials_fail_setup(hass, config_entry, aio_controller):
-    """A refused login fails the setup and leaves no controller behind."""
+async def test_communication_error_is_retried(hass, config_entry, aio_controller):
+    """A Casambi error at start-up is retried instead of failing for good."""
+    aio_controller.initialize.side_effect = aiocasambi.AiocasambiException("down")
+
+    assert not await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    aio_controller.stop_websockets.assert_awaited()
+
+
+async def test_wrong_credentials_start_reauth(hass, config_entry, aio_controller):
+    """A refused login fails the setup and asks the user for the passwords again."""
     aio_controller.create_session.side_effect = aiocasambi.Unauthorized("no")
 
     assert not await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.SETUP_ERROR
-    assert CONF_CONTROLLER not in hass.data[DOMAIN]
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]
+
+
+async def test_reload_keeps_the_entities(hass, config_entry, aio_controller):
+    """A reload stops the old websockets and sets the entities up again."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert config_entry.state is ConfigEntryState.LOADED
+    aio_controller.stop_websockets.assert_awaited_once()
+    assert hass.states.get("light.lamp").state == "on"
+
+
+async def test_no_reconnect_after_unload(hass, config_entry, aio_controller):
+    """Stopping the websockets on unload doesn't start a reconnect."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    controller = config_entry.runtime_data.controller
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    controller.signalling_callback(SIGNAL_CONNECTION_STATE, STATE_STOPPED)
+    await hass.async_block_till_done()
+
+    aio_controller.stop_websockets.assert_awaited_once()
+    aio_controller.reconnect.assert_not_awaited()
+
+
+async def test_dropped_websocket_reconnects(hass, config_entry, aio_controller):
+    """A dropped websocket starts a reconnect from the signalling callback."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    controller = config_entry.runtime_data.controller
+
+    controller.signalling_callback(SIGNAL_CONNECTION_STATE, STATE_DISCONNECTED)
+    await hass.async_block_till_done()
+
+    aio_controller.reconnect.assert_awaited_once()
 
 
 async def test_reconnect_is_retried(hass, config_entry, aio_controller):
@@ -92,8 +150,7 @@ async def test_reconnect_is_retried(hass, config_entry, aio_controller):
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
-    controller = hass.data[DOMAIN][CONF_CONTROLLER]
-    controller._network_retry_timer = 0.01
+    controller = config_entry.runtime_data.controller
     aio_controller._reconnecting = True
     aio_controller.reconnect.side_effect = [
         aiocasambi.AiocasambiException("first attempt fails"),
@@ -102,7 +159,9 @@ async def test_reconnect_is_retried(hass, config_entry, aio_controller):
 
     await controller.async_reconnect()
     assert aio_controller._reconnecting is False
-    await asyncio.sleep(0.1)
+    assert aio_controller.reconnect.await_count == 1
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
     await hass.async_block_till_done()
 
     assert aio_controller.reconnect.await_count == 2

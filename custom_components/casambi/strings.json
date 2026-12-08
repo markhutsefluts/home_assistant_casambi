@@ -23,11 +23,23 @@
         "data": {
           "network_password": "network password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Casambi",
+        "description": "Casambi no longer accepts the stored credentials for {email}. Enter the user password and the network password again.",
+        "data": {
+          "user_password": "user password",
+          "network_password": "network password"
+        }
       }
     },
     "error": {
-      "auth_user_password":"Invalid user password",
-      "auth_network_password":"Invalid network password"
+      "auth_user_password": "Invalid user password",
+      "auth_network_password": "Invalid network password"
+    },
+    "abort": {
+      "reauth_successful": "The credentials have been updated.",
+      "single_instance_allowed": "Casambi is already set up; only one entry is supported."
     }
   }
 }
