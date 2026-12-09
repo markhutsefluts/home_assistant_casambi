@@ -28,6 +28,7 @@ from .const import (
     CONF_USER_PASSWORD,
     DOMAIN,
 )
+from .redact import REDACT_FILTER
 
 API_KEY_HELP_URL = "https://developer.casambi.com/#documentation"
 SITE_HELP_URL = (
@@ -67,34 +68,44 @@ async def validate_user_password(
     email: str, api_key: str, user_password: str, hass: core.HomeAssistant
 ) -> None:
     """
-    Validates a GitHub access token.
+    Checks the user password with Casambi.
 
-    Raises a ValueError if the auth token is invalid.
+    Raises a ValueError if Casambi does not accept it.
     """
+    # Before aiocasambi logs the login: whatever characters are in it
+    REDACT_FILTER.add_secrets(api_key, user_password)
     session = async_get_clientsession(hass)
     helper = Helper(email=email, api_key=api_key, websession=session)
 
     try:
-        await helper.test_user_password(password=user_password)
+        accepted = await helper.test_user_password(password=user_password)
     except AiocasambiException as err:
         raise ValueError from err
+    # aiocasambi returns False for a refused login, it doesn't raise
+    if not accepted:
+        raise ValueError("Casambi did not accept the user password")
 
 
 async def validate_network_password(
     email: str, api_key: str, network_password: str, hass: core.HomeAssistant
 ) -> None:
     """
-    Validates a GitHub access token.
+    Checks the network password with Casambi.
 
-    Raises a ValueError if the auth token is invalid.
+    Raises a ValueError if Casambi does not accept it.
     """
+    # Before aiocasambi logs the login: whatever characters are in it
+    REDACT_FILTER.add_secrets(api_key, network_password)
     session = async_get_clientsession(hass)
     helper = Helper(email=email, api_key=api_key, websession=session)
 
     try:
-        await helper.test_network_password(password=network_password)
+        accepted = await helper.test_network_password(password=network_password)
     except AiocasambiException as err:
         raise ValueError from err
+    # aiocasambi returns False for a refused login, it doesn't raise
+    if not accepted:
+        raise ValueError("Casambi did not accept the network password")
 
 
 class CasambiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):

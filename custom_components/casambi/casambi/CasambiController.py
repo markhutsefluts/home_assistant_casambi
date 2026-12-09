@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 import aiocasambi
+import aiohttp
 from aiocasambi.consts import (
     SIGNAL_CONNECTION_STATE,
     SIGNAL_DATA,
@@ -34,6 +35,11 @@ class CasambiController:
         # Set once the config entry is unloaded: no reconnects after that
         self._stopped = False
         self._cancel_retry = None
+        self._reconnect_task = None
+        # Set when Casambi refuses the credentials: no more logins with them
+        self._auth_failed = False
+        # Called once when that happens, to ask the user for new ones
+        self.on_auth_failed = None
 
     @property
     def aiocasambi_controller(self):
@@ -74,6 +80,11 @@ class CasambiController:
         if self._cancel_retry:
             self._cancel_retry()
             self._cancel_retry = None
+        task = self._reconnect_task
+        if task and not task.done() and task is not asyncio.current_task():
+            # A reconnect that is under way would log in again after the unload
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         if self._aiocasambi_controller:
             await self._aiocasambi_controller.stop_websockets()
             await self._async_close_websockets()
@@ -112,19 +123,35 @@ class CasambiController:
 
     def _start_reconnect(self):
         """Start a reconnect, unless the entry has been unloaded."""
-        if not self._stopped:
-            self._hass.async_create_task(self.async_reconnect())
+        if self._stopped or self._auth_failed:
+            return
+        if self._reconnect_task and not self._reconnect_task.done():
+            return
+        self._reconnect_task = self._hass.async_create_task(self.async_reconnect())
 
     async def async_reconnect(self):
         """
         Reconnect to the Internet API
         """
-        if self._stopped:
+        if self._stopped or self._auth_failed:
             return
         _LOGGER.debug("async_reconnect: trying to connect to casambi")
         try:
             await self._aiocasambi_controller.reconnect()
-        except (aiocasambi.AiocasambiException, TimeoutError) as err:
+        except aiocasambi.Unauthorized:
+            # Not a failure that passes: trying again with the same
+            # credentials only gets the account limited or blocked
+            _LOGGER.warning("Casambi did not accept the credentials")
+            self._aiocasambi_controller._reconnecting = False
+            self._auth_failed = True
+            if self.on_auth_failed:
+                self.on_auth_failed()
+            return
+        except (
+            aiocasambi.AiocasambiException,
+            aiohttp.ClientError,
+            TimeoutError,
+        ) as err:
             _LOGGER.warning(f"Could not reconnect to Casambi: {err!r}")
             # aiocasambi leaves this set when reconnect() fails, and then
             # every later reconnect() returns at once

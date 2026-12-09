@@ -28,6 +28,30 @@ def test_key_value_pairs_are_redacted():
     assert "value=0.5" in out
 
 
+def test_quoted_value_goes_as_a_whole():
+    """A quoted value with spaces, commas or braces is replaced up to its quote."""
+    filt = redact.RedactFilter()
+    out = filt.redact("auth: {'email': 'a@b.example', 'password': 'one two, fo}ur'}")
+    for part in ("one", "two", "fo", "ur"):
+        assert part not in out
+
+
+def test_session_ids_are_redacted():
+    """The session ids aiocasambi logs after a login and when a websocket opens."""
+    filt = redact.RedactFilter()
+    text = (
+        "network_ids: {'net1'} session_ids: {'net1': 'sid-one',\n 'net2': 'sid-two'} "
+        "ws_open message: {'method': 'open', 'id': 'net1', 'session': 'sid-one', "
+        "'ref': 'r1', 'wire': 3} websession=<x>"
+    )
+    out = filt.redact(text)
+    assert "sid-one" not in out
+    assert "sid-two" not in out
+    assert "'method': 'open'" in out
+    assert "'wire': 3" in out
+    assert "websession=<x>" in out
+
+
 def test_known_secrets_are_redacted_anywhere():
     """A configured secret goes wherever it turns up."""
     filt = redact.RedactFilter()

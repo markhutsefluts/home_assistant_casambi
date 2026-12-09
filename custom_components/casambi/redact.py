@@ -14,14 +14,17 @@ from types import ModuleType
 
 REDACTED = "**REDACTED**"
 
-# 'X-Casambi-Key': 'abc', "password": "abc", sessionId=abc
+# 'X-Casambi-Key': 'abc', "password": "a b, c", sessionId=abc, 'session': 'abc'
+# A quoted value goes up to its closing quote, so also with spaces and commas.
 _KEY_VALUE = re.compile(
-    r"""(['"]?(?:X-Casambi-Key|X-Casambi-Session|api_key|password|"""
-    r"""user_password|network_password|sessionId|session_id|email)['"]?"""
-    r"""\s*[:=]\s*['"]?)([^'",}\s]+)""",
+    r"""((?<![A-Za-z])['"]?(?:X-Casambi-Key|X-Casambi-Session|api_key|password|"""
+    r"""user_password|network_password|sessionId|session_id|session|email)['"]?"""
+    r"""\s*[:=]\s*)('[^']*'|"[^"]*"|[^'",}\s]+)""",
     re.IGNORECASE,
 )
 
+# session_ids: {'network id': 'session id'}, as aiocasambi logs after a login
+_SESSION_IDS = re.compile(r"""(session_ids['"]?\s*[:=]\s*)\{[^}]*\}""", re.IGNORECASE)
 
 _FORMATTER = logging.Formatter()
 
@@ -43,6 +46,7 @@ class RedactFilter(logging.Filter):
         """Return the text without credentials."""
         for secret in self._secrets:
             text = text.replace(secret, REDACTED)
+        text = _SESSION_IDS.sub(rf"\g<1>{REDACTED}", text)
         return _KEY_VALUE.sub(rf"\g<1>{REDACTED}", text)
 
     def filter(self, record: logging.LogRecord) -> bool:

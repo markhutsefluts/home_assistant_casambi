@@ -6,6 +6,7 @@ from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiocasambi
+import aiohttp
 from aiocasambi.consts import (
     SIGNAL_CONNECTION_STATE,
     SIGNAL_DATA,
@@ -207,6 +208,75 @@ async def test_dropped_websocket_reconnects(hass, config_entry, aio_controller):
     await hass.async_block_till_done()
 
     aio_controller.reconnect.assert_awaited_once()
+
+
+async def test_connection_error_in_reconnect_is_retried(
+    hass, config_entry, aio_controller
+):
+    """An aiohttp error during a reconnect doesn't end the reconnecting."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    controller = config_entry.runtime_data.controller
+    aio_controller._reconnecting = True
+    aio_controller.reconnect.side_effect = [
+        aiohttp.ClientOSError("connection reset"),
+        None,
+    ]
+
+    controller.signalling_callback(SIGNAL_CONNECTION_STATE, STATE_DISCONNECTED)
+    await hass.async_block_till_done()
+    assert aio_controller._reconnecting is False
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    assert aio_controller.reconnect.await_count == 2
+
+
+async def test_refused_credentials_while_running_start_reauth(
+    hass, config_entry, aio_controller
+):
+    """A refused login in a reconnect asks for the passwords, it isn't repeated."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    controller = config_entry.runtime_data.controller
+    aio_controller.reconnect.side_effect = aiocasambi.Unauthorized("no")
+
+    controller.signalling_callback(SIGNAL_CONNECTION_STATE, STATE_DISCONNECTED)
+    await hass.async_block_till_done()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
+    await hass.async_block_till_done()
+    controller.signalling_callback(SIGNAL_CONNECTION_STATE, STATE_DISCONNECTED)
+    await controller.async_update_data()
+    await hass.async_block_till_done()
+
+    aio_controller.reconnect.assert_awaited_once()
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]
+
+
+async def test_unload_ends_a_running_reconnect(hass, config_entry, aio_controller):
+    """A reconnect that is under way doesn't go on after the unload."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    controller = config_entry.runtime_data.controller
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def slow_reconnect():
+        started.set()
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    aio_controller.reconnect.side_effect = slow_reconnect
+    controller.signalling_callback(SIGNAL_CONNECTION_STATE, STATE_DISCONNECTED)
+    await asyncio.wait_for(started.wait(), 1)
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+    assert cancelled.is_set()
 
 
 async def test_reconnect_is_retried(hass, config_entry, aio_controller):

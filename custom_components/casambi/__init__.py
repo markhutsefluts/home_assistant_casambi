@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import aiocasambi
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -60,6 +60,13 @@ async def async_setup_entry(
 
     # Stop the websockets when the entry is unloaded, also if a later step fails
     config_entry.async_on_unload(controller.async_stop)
+
+    @callback
+    def _start_reauth() -> None:
+        """Ask for the passwords again when Casambi refuses them later on."""
+        config_entry.async_start_reauth(hass)
+
+    controller.on_auth_failed = _start_reauth
 
     coordinator = await async_create_coordinator(hass, config_entry, config, controller)
     config_entry.runtime_data = CasambiData(controller, coordinator)

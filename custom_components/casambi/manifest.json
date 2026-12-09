@@ -18,6 +18,6 @@
   ],
   "single_config_entry": true,
   "ssdp": [],
-  "version": "0.130.6",
+  "version": "0.130.7",
   "zeroconf": []
 }

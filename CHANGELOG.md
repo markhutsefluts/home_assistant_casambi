@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.130.7 (2026-12-09)
+
+- Fix: a wrong password was accepted in the setup form and when Home Assistant asked for the passwords again. It is now refused with the error on the form.
+- Fix: when Casambi refuses the login while the integration is running, Home Assistant asks for the passwords again. Before, the integration logged in again with the refused password every 30 seconds.
+- Fix: a connection error during a reconnect no longer ends the reconnecting; the lights came back only after a restart of Home Assistant.
+- Fix: a reconnect that is under way is stopped when the integration is unloaded or reloaded.
+- Security: the session ids aiocasambi logs after a login and when a websocket opens are replaced in the debug log too. If you have posted a debug log made with 0.130.5 or 0.130.6, change your Casambi passwords.
+- Security: a password with a space, comma, quote or brace in it is replaced as a whole in the debug log while the setup form checks it. Before, only its first word was.
+
 ## 0.130.6 (2026-12-08)
 
 - New: when Casambi refuses the login, Home Assistant asks for the passwords again (reauthentication) instead of leaving the integration broken.

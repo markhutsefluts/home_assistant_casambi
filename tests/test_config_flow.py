@@ -9,6 +9,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_API_KEY, CONF_EMAIL
 from homeassistant.data_entry_flow import FlowResultType
 
+from custom_components.casambi.config_flow import validate_user_password
 from custom_components.casambi.const import (
     CONF_NETWORK_PASSWORD,
     CONF_USER_PASSWORD,
@@ -23,8 +24,8 @@ def helper():
     """Replace the aiocasambi helper that checks the passwords."""
     with patch("custom_components.casambi.config_flow.Helper") as helper_class:
         instance = helper_class.return_value
-        instance.test_user_password = AsyncMock()
-        instance.test_network_password = AsyncMock()
+        instance.test_user_password = AsyncMock(return_value=True)
+        instance.test_network_password = AsyncMock(return_value=True)
         yield instance
 
 
@@ -110,14 +111,24 @@ async def test_reauth_updates_the_passwords(hass, config_entry, helper):
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
 
-    helper.test_network_password.side_effect = AiocasambiException("refused")
+    # aiocasambi answers False when Casambi refuses the login
+    helper.test_network_password.return_value = False
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {CONF_USER_PASSWORD: "new-user", CONF_NETWORK_PASSWORD: "wrong"},
     )
     assert result["errors"] == {"base": "auth_network_password"}
+    assert config_entry.data[CONF_NETWORK_PASSWORD] == NETWORK_PASSWORD
 
-    helper.test_network_password.side_effect = None
+    helper.test_user_password.return_value = False
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_USER_PASSWORD: "wrong", CONF_NETWORK_PASSWORD: "new-network"},
+    )
+    assert result["errors"] == {"base": "auth_user_password"}
+
+    helper.test_user_password.return_value = True
+    helper.test_network_password.return_value = True
     with patch("custom_components.casambi.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
@@ -130,6 +141,31 @@ async def test_reauth_updates_the_passwords(hass, config_entry, helper):
     assert config_entry.data[CONF_USER_PASSWORD] == "new-user"
     assert config_entry.data[CONF_NETWORK_PASSWORD] == "new-network"
     assert config_entry.data[CONF_API_KEY] == API_KEY
+
+
+async def test_password_is_redacted_during_the_flow(
+    hass, enable_custom_integrations, caplog
+):
+    """A password with spaces and commas is out of the log before the entry exists."""
+    password = "correct horse, battery"
+
+    class NoNetwork:
+        def request(self, *args, **kwargs):
+            raise RuntimeError("no network in tests")
+
+    caplog.set_level(logging.DEBUG, logger="aiocasambi")
+    with (
+        patch(
+            "custom_components.casambi.config_flow.async_get_clientsession",
+            return_value=NoNetwork(),
+        ),
+        pytest.raises(RuntimeError),
+    ):
+        await validate_user_password(EMAIL, API_KEY, password, hass)
+
+    assert "auth:" in caplog.text
+    for part in ("correct", "horse", "battery"):
+        assert part not in caplog.text
 
 
 def test_secrets_are_password_fields():
